@@ -78,13 +78,16 @@
         engine.progress = 'Worker 加载失败: ' + ((ev && ev.message) || '');
         updatePanel();
       };
-      var threads = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 4) - 1));
+      var mobile = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent || '');
+      var maxT = mobile ? 2 : 4;
+      var threads = Math.max(1, Math.min(maxT, (navigator.hardwareConcurrency || 4) - 1));
       w.postMessage({
         type: 'init',
         jsUrl: new URL('engine/pikafish/pikafish.js', location.href).href,
         wasmUrl: new URL('engine/pikafish/pikafish.wasm', location.href).href,
         netUrl: new URL('engine/pikafish/xiangqi-c07e94a5c7cb.nnue', location.href).href,
         threads: threads,
+        hashMb: mobile ? 64 : 128,
       });
       engine.worker = w;
       void spawnedAt;
@@ -93,6 +96,20 @@
       engine.progress = String(err);
     }
     updatePanel();
+  }
+
+  function noCoiReason() {
+    var ua = navigator.userAgent || '';
+    if (location.protocol === 'file:') {
+      return '不能直接双击本地文件打开（file://），请通过 https 网址访问。';
+    }
+    if (/MicroMessenger|QQ\//i.test(ua)) {
+      return '当前是在微信/QQ 内置浏览器里：请点右上角「…」选择「在浏览器打开」。';
+    }
+    if (!('serviceWorker' in navigator)) {
+      return '当前浏览器不支持或禁用了 Service Worker（无痕/隐私模式、老旧浏览器常见），请换 Chrome、Edge 或系统浏览器打开。';
+    }
+    return '正在启用跨源隔离（首次访问会自动刷新一次，请稍等）。若一直停在这里：请关闭无痕模式、换用 Chrome / Edge / Safari 16.4+，或点下方「重新加载引擎」。';
   }
 
   function onEngineMsg(d) {
@@ -515,15 +532,17 @@
 
     var eh = '引擎初始化中…';
     if (engine.status === 'no-coi') {
-      eh = '引擎未启用：页面缺少跨源隔离（需通过 https 或 localhost 访问；直接双击 file:// 打开不支持多线程 WASM 引擎）。';
+      eh = '引擎未启用：' + noCoiReason();
     } else if (engine.status === 'loading') {
       eh = '正在加载 Pikafish 职业引擎：棋力模型约 11MB，首次需下载（' + (engine.progress || '0%') + '），之后会被浏览器本地缓存。';
     } else if (engine.status === 'ready') {
       eh = '引擎：Pikafish 职业级已就绪（' + (engine.threads || 1) + ' 线程 · NNUE 模型 · 本地离线计算 · GPL-3.0）。';
     } else if (engine.status === 'error') {
-      eh = '引擎加载失败：' + (engine.progress || '未知错误') + '（刷新页面重试）';
+      eh = '引擎加载失败：' + (engine.progress || '未知错误') + '（可点下方「重新加载引擎」重试，或换 Chrome/Edge/Safari 16.4+；网络不稳也会导致模型下载失败）';
     }
     $('engineHint').textContent = eh;
+    var retryBtn = $('btnEngineRetry');
+    if (retryBtn) retryBtn.style.display = (engine.status === 'error' || engine.status === 'no-coi') ? '' : 'none';
   }
 
   function syncControls() {
@@ -555,6 +574,9 @@
     $('btnHint').addEventListener('click', requestHint);
     $('btnUndo').addEventListener('click', undo);
     $('btnNew').addEventListener('click', newGame);
+    if ($('btnEngineRetry')) {
+      $('btnEngineRetry').addEventListener('click', function () { location.reload(); });
+    }
     canvas.addEventListener('pointerdown', onBoardDown);
     window.addEventListener('resize', layout);
     window.addEventListener('orientationchange', function () { setTimeout(layout, 160); });

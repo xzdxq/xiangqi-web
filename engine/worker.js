@@ -157,7 +157,7 @@ async function initEngine(msg) {
     maxThreads = Math.max(1, Math.min(msg.threads || 2, 8));
     command('uci');
     command('setoption name Threads value ' + maxThreads);
-    command('setoption name Hash value 128');
+    command('setoption name Hash value ' + (msg.hashMb || 128));
     command('isready');
   } catch (error) {
     self.postMessage({ type: 'error', message: error instanceof Error ? error.message : String(error) });
