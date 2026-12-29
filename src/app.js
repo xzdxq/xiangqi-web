@@ -97,7 +97,7 @@
 
   function onEngineMsg(d) {
     if (d.type === 'net-progress') {
-      engine.progress = d.cached ? '读取本地缓存' : (d.total ? Math.floor(d.loaded * 100 / d.total) + '%' : Math.floor(d.loaded / 1048576) + 'MB');
+      engine.progress = d.cached ? '读取本地缓存' : (d.total ? Math.min(99, Math.floor(d.loaded * 100 / d.total)) + '%' : Math.floor(d.loaded / 1048576) + 'MB');
       updatePanel();
     } else if (d.type === 'ready') {
       engine.ready = true;
