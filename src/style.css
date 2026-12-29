@@ -16,13 +16,16 @@ header {
   position: sticky; top: 0; z-index: 5;
   box-shadow: 0 2px 8px rgba(0, 0, 0, .18);
 }
-.brand { font-weight: 700; font-size: 17px; white-space: nowrap; }
+.brand { font-weight: 700; font-size: 17px; white-space: nowrap; flex-shrink: 0; }
 .brand .tag {
   font-weight: 500; font-size: 11px; opacity: .9;
   border: 1px solid rgba(255, 255, 255, .4); border-radius: 999px;
   padding: 1px 8px; margin-left: 6px; vertical-align: 2px;
 }
-.status { font-size: 13px; text-align: right; opacity: .95; }
+.status {
+  font-size: 13px; text-align: right; opacity: .95;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 58%;
+}
 
 main {
   flex: 1;

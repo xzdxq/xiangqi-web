@@ -22,9 +22,9 @@ https://xzdxq.github.io/xiangqi-web/
 
 ## 使用条件
 
-- 引擎使用多线程 WASM（pthreads + SharedArrayBuffer），页面需要**跨源隔离**（COOP/COEP）。
-  `coi-serviceworker.js` 会自动为 GitHub Pages 等无法自定义响应头的托管注入隔离头（首次会自动刷新一次）。
-- 必须通过 **https 或 localhost** 访问；直接双击 `index.html`（file://）无法启用多线程引擎。
+- 想用 Pikafish 职业引擎：页面需要**跨源隔离**（COOP/COEP）。`coi-serviceworker.js` 会自动为 GitHub Pages 等无法自定义响应头的托管注入隔离头（首次会自动刷新一次）；必须通过 **https 或 localhost** 访问，且浏览器支持 WASM SIMD / 多线程。
+- 微信/QQ 内置浏览器、无痕模式等无法启用跨源隔离时：自动改用**内置标准引擎**（`src/xiangqi-engine.js`，纯 JS 单线程，无需任何特殊能力，微信内可直接玩，棋力业余级）。地址加 `?fallback=1` 可强制测试内置引擎。
+- 直接双击 `index.html`（file://）时 Pikafish 不可用，也会走内置引擎。
 
 ## 本地开发
 
