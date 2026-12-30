@@ -11,7 +11,7 @@
     mySide: RED,
     mode: 'assist',
     thinkMs: 2000,
-    engine: 'pikafish',
+    level: 'medium',
     selected: -1,
     legal: [],
     gameOver: '',         // '' | 'red' | 'black' | 'draw'
@@ -29,16 +29,24 @@
       if (s.mySide === RED || s.mySide === BLACK) state.mySide = s.mySide;
       if (s.mode === 'assist' || s.mode === 'practice') state.mode = s.mode;
       if ([500, 1000, 2000, 5000].indexOf(Number(s.thinkMs)) >= 0) state.thinkMs = Number(s.thinkMs);
-      if (s.engine === 'pikafish' || s.engine === 'builtin') state.engine = s.engine;
+      if (LEVELS[s.level]) state.level = s.level;
     } catch (e) { /* 忽略损坏的本地设置 */ }
   }
   function saveSettings() {
     try {
       localStorage.setItem('xiangqi-web-v1', JSON.stringify({
-        mySide: state.mySide, mode: state.mode, thinkMs: state.thinkMs, engine: state.engine,
+        mySide: state.mySide, mode: state.mode, thinkMs: state.thinkMs, level: state.level,
       }));
     } catch (e) { /* ignore */ }
   }
+
+  var LEVELS = {
+    rookie: { name: '入门', depthLimit: 1, randomPct: 35 },
+    easy: { name: '初级', depthLimit: 2, randomPct: 10 },
+    medium: { name: '中级', depthLimit: 4, randomPct: 0 },
+    hard: { name: '高级', depthLimit: 6, randomPct: 0 },
+    master: { name: '大师', depthLimit: 0, randomPct: 0 },
+  };
 
   function sideName(c) { return c === RED ? '红方' : '黑方'; }
 
@@ -49,17 +57,14 @@
   }
 
   function boot() {
-    if (location.search.indexOf('fallback=1') >= 0) {
-      state.engine = 'builtin';
-    }
     if (!pikafishPossible()) {
-      // 微信/QQ 内置浏览器、无痕模式等拿不到跨源隔离：用内置标准引擎兜底，页面照常可用
+      // 微信/QQ 内置浏览器、无痕模式等拿不到跨源隔离：用内置引擎兜底，页面照常可用
       engine.status = 'no-coi';
       startFallback();
       updatePanel();
       return;
     }
-    if (state.engine === 'pikafish') {
+    if (state.level === 'master') {
       var kick = function () { if (!engine.worker) startEngine(); };
       if (document.readyState === 'complete') setTimeout(kick, 350);
       else window.addEventListener('load', function () { setTimeout(kick, 350); });
@@ -83,11 +88,11 @@
     return !!engine.fallback;
   }
 
-  /** 切换引擎（Pikafish 职业级 / 内置标准引擎），立即按当前局面重新分析 */
-  function switchEngine(val) {
-    state.engine = val === 'builtin' ? 'builtin' : 'pikafish';
+  /** 切换 AI 棋力档位：入门~高级用内置引擎（限深/随机），大师用 Pikafish 职业级 */
+  function switchLevel(val) {
+    state.level = LEVELS[val] ? val : 'medium';
     saveSettings();
-    if (state.engine === 'pikafish') {
+    if (state.level === 'master') {
       if (pikafishPossible()) {
         if (!engine.worker) {
           engine.retries = 0;
@@ -206,7 +211,8 @@
 
   function requestEngine() {
     state.suggestion = null;
-    if (state.engine === 'pikafish') {
+    var isMaster = state.level === 'master';
+    if (isMaster) {
       if (engine.ready) {
         var id = ++state.reqId;
         state.thinking = true;
@@ -224,8 +230,9 @@
         updatePanel();
         return; // Pikafish ready 后 afterMove() 会再次触发
       }
-      // 选手 Pikafish 但不可用（no-coi / error）→ 走内置引擎兜底
+      // 大师但 Pikafish 不可用（no-coi / error）→ 内置引擎全强度兜底
     }
+    var lv = LEVELS[state.level] || LEVELS.medium;
     if (startFallback()) {
       var fid = ++state.reqId;
       state.thinking = true;
@@ -236,6 +243,8 @@
         board: Array.from(state.board),
         side: state.turn,
         movetime: state.thinkMs,
+        depthLimit: isMaster ? 0 : lv.depthLimit,
+        randomPct: isMaster ? 0 : lv.randomPct,
       });
       return;
     }
@@ -257,7 +266,7 @@
     state.suggestion = {
       from: from, to: to, move: d.move,
       scoreCp: d.scoreCp, scoreMate: d.scoreMate, depth: d.depth, nodes: d.nodes,
-      fallback: !!d.fallback,
+      fallback: !!d.fallback, random: !!d.random, level: state.level,
     };
     updatePanel();
     render();
@@ -608,7 +617,13 @@
       var toTxt = s.move.slice(2, 4).toUpperCase();
       mvEl.textContent = (p ? pieceChar(p) + ' ' : '') + fromTxt + ' → ' + toTxt;
       bar.style.width = scoreToRate(s).toFixed(0) + '%';
-      reasonEl.textContent = s.fallback ? '内置标准引擎推荐（业余级）' : 'Pikafish 职业引擎推荐';
+      if (s.fallback) {
+        var slv = LEVELS[s.level] || LEVELS.medium;
+        if (s.level === 'master') reasonEl.textContent = '内置引擎 · 大师（无 Pikafish 环境，全强度）';
+        else reasonEl.textContent = '内置引擎 · ' + slv.name + (s.random ? '（随机走子）' : '');
+      } else {
+        reasonEl.textContent = 'Pikafish 职业引擎推荐（大师）';
+      }
       var parts = [];
       var sc = formatScore(s);
       if (sc) parts.push(sc);
@@ -628,31 +643,31 @@
       ? '辅助模式：照棋盘录入双方着法（点己方棋子→点落点），轮到你时自动用箭头标出推荐着法。'
       : '人机练习：你只走自己的颜色，AI 自动走另一方。';
 
-    var eh = '引擎初始化中…';
+    var lv = LEVELS[state.level] || LEVELS.medium;
     var poss = pikafishPossible();
-    var wantPro = state.engine === 'pikafish';
-    if (wantPro) {
+    var isMaster = state.level === 'master';
+    var eh = '引擎初始化中…';
+    if (isMaster) {
       if (!poss) {
         eh = engine.fallback
-          ? '引擎：内置标准引擎（当前浏览器不支持 Pikafish 所需的多线程 WASM，常见于微信/QQ 内置浏览器；棋力业余级。Pikafish 需用 Chrome / Edge / Safari 16.4+ 等浏览器打开本网址）。'
+          ? 'AI 棋力：大师（Pikafish 在当前浏览器不可用 —— 不支持多线程 WASM，常见于微信/QQ 内置浏览器；已用内置引擎全强度代替，约业余中上。想要职业级：用 Chrome / Edge / Safari 16.4+ 打开）。'
           : '引擎未启用：' + noCoiReason();
       } else if (engine.status === 'loading' || engine.status === 'init') {
         eh = '正在加载 Pikafish 职业引擎：棋力模型约 11MB，首次需下载（' + (engine.progress || '0%') + '），之后会被浏览器本地缓存。';
       } else if (engine.status === 'ready') {
-        eh = '引擎：Pikafish 职业级已就绪（' + (engine.threads || 1) + ' 线程 · NNUE 模型 · 本地离线计算 · GPL-3.0）；可在「AI 引擎」切换为内置标准引擎。';
+        eh = 'AI 棋力：大师 · Pikafish 职业引擎已就绪（' + (engine.threads || 1) + ' 线程 · NNUE）；可在「AI 棋力」选其他档位放水。';
       } else if (engine.status === 'error' && engine.fallback) {
-        eh = 'Pikafish 加载失败（' + (engine.progress || '未知错误') + '），已自动切换内置标准引擎兜底（业余级；可换网络/浏览器重试）。';
+        eh = 'Pikafish 加载失败（' + (engine.progress || '未知错误') + '），已用内置引擎全强度代替（约业余中上；可换网络/浏览器重试）。';
       } else if (engine.status === 'error') {
         eh = '引擎加载失败：' + (engine.progress || '未知错误') + '（可点下方「重新加载引擎」重试，或换 Chrome/Edge/Safari 16.4+；网络不稳也会导致模型下载失败）';
       }
     } else {
-      eh = poss
-        ? '引擎：内置标准引擎（业余级，已手动选择；可在「AI 引擎」切回 Pikafish 职业级）。'
-        : '引擎：内置标准引擎（业余级；当前浏览器不支持 Pikafish 多线程 WASM，微信/QQ 内置浏览器常见 —— 微信里可直接玩；想要职业级用 Chrome / Edge / Safari 16.4+ 打开）。';
+      var desc = '内置引擎 · ' + lv.name + '（深度≤' + lv.depthLimit + (lv.randomPct > 0 ? '，' + lv.randomPct + '% 随机走子' : '') + '）';
+      eh = 'AI 棋力：' + lv.name + ' —— ' + desc + '；选「大师」用 ' + (poss ? 'Pikafish 职业级' : '内置引擎全强度（Pikafish 在当前浏览器不可用）') + '。';
     }
     $('engineHint').textContent = eh;
     var retryBtn = $('btnEngineRetry');
-    if (retryBtn) retryBtn.style.display = (wantPro && poss && engine.status === 'error' && !engine.fallback) ? '' : 'none';
+    if (retryBtn) retryBtn.style.display = (isMaster && poss && engine.status === 'error' && !engine.fallback) ? '' : 'none';
   }
 
   function syncControls() {
@@ -661,7 +676,7 @@
     var sb = $('sideSeg').querySelectorAll('button');
     for (var j = 0; j < sb.length; j++) sb[j].classList.toggle('active', Number(sb[j].getAttribute('data-side')) === state.mySide);
     $('thinkSel').value = String(state.thinkMs);
-    if ($('engineSel')) $('engineSel').value = state.engine;
+    if ($('levelSel')) $('levelSel').value = state.level;
     updatePanel();
   }
 
@@ -682,9 +697,9 @@
       state.thinkMs = Number(e.target.value);
       saveSettings();
     });
-    if ($('engineSel')) {
-      $('engineSel').addEventListener('change', function (e) {
-        switchEngine(e.target.value);
+    if ($('levelSel')) {
+      $('levelSel').addEventListener('change', function (e) {
+        switchLevel(e.target.value);
       });
     }
     $('btnHint').addEventListener('click', requestHint);

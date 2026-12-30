@@ -8,7 +8,10 @@ self.onmessage = function (e) {
   try {
     var board = new Int32Array(msg.board);
     var t0 = Date.now();
-    var res = self.XiangqiEngineLib.findBestMove(board, msg.side, msg.movetime);
+    var res = self.XiangqiEngineLib.findBestMove(board, msg.side, msg.movetime, {
+      depthLimit: msg.depthLimit || 0,
+      randomPct: msg.randomPct || 0,
+    });
     var ms = Math.max(1, Date.now() - t0);
     if (!res || !res.move) {
       self.postMessage({ type: 'error', id: msg.id, message: '内置引擎无着法' });
@@ -17,7 +20,7 @@ self.onmessage = function (e) {
     self.postMessage({
       type: 'bestmove', id: msg.id, move: res.move,
       scoreCp: res.scoreCp, scoreMate: res.scoreMate,
-      depth: res.depth, nodes: res.nodes, timeMs: ms,
+      depth: res.depth, nodes: res.nodes, random: !!res.random, timeMs: ms,
     });
   } catch (err) {
     self.postMessage({ type: 'error', id: msg.id, message: String(err) });

@@ -73,5 +73,35 @@ test('fallback never returns illegal move in random playouts', () => {
   }
 });
 
+test('does not lose rook for pawn (quiescence)', () => {
+  // 红车若吃 (5,4) 的黑兵会被 (0,4) 黑车反吃：应避免
+  const b = new Int32Array(90);
+  b[idx(9, 4)] = RED | X.KING;
+  b[idx(0, 3)] = BLACK | X.KING;
+  b[idx(5, 0)] = RED | X.ROOK;
+  b[idx(5, 4)] = BLACK | X.PAWN;
+  b[idx(0, 4)] = BLACK | X.ROOK;
+  const res = E.findBestMove(b, RED, 800);
+  assert.ok(res && res.move);
+  assert.notStrictEqual(res.move, 'a4e4', JSON.stringify(res));
+});
+
+test('depthLimit and randomPct options work', () => {
+  const b = X.initialBoard();
+  const r1 = E.findBestMove(b, RED, 2000, { depthLimit: 1 });
+  assert.ok(r1 && r1.move && r1.depth <= 1, JSON.stringify(r1));
+  let allLegal = true;
+  for (let i = 0; i < 10; i++) {
+    const r = E.findBestMove(b, RED, 200, { depthLimit: 1, randomPct: 100 });
+    const from = X.uciToSquare(r.move.slice(0, 2));
+    const to = X.uciToSquare(r.move.slice(2, 4));
+    const legal = X.legalMoves(b, RED);
+    let ok = false;
+    for (let k = 0; k < legal.length; k += 2) if (legal[k] === from && legal[k + 1] === to) ok = true;
+    if (!ok) allLegal = false;
+  }
+  assert.ok(allLegal, 'random move must be legal');
+});
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 if (failed > 0) process.exit(1);
